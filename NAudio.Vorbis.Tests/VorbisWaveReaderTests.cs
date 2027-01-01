@@ -55,7 +55,7 @@ public class VorbisWaveReaderTests
         await Assert.That(reader.Read(new byte[blockAlign * 2 + 5])).IsEqualTo(blockAlign * 2);
         await Assert.That(reader.Read(Span<byte>.Empty)).IsEqualTo(0);
         await Assert.That(reader.Read(Span<float>.Empty)).IsEqualTo(0);
-        await Assert.That(() => reader.Read(new byte[blockAlign - 1])).Throws<ArgumentException>();
+        await Assert.That(reader.Read(new byte[blockAlign - 1])).IsEqualTo(0);
     }
 
     [Test]
@@ -120,6 +120,30 @@ public class VorbisWaveReaderTests
         using MemoryStream stream = new(new byte[4096]);
 
         await Assert.That(() => new VorbisWaveReader(stream)).Throws<ArgumentException>();
+    }
+
+    [Test]
+    [Arguments(TestAudio.Stereo)]
+    [Arguments(TestAudio.Mono)]
+    public async Task DecodesSamplesInRange(string file)
+    {
+        using VorbisWaveReader reader = TestAudio.Open(file);
+
+        float[] samples = [.. MemoryMarshal.Cast<byte, float>(ReadToEnd(reader))];
+
+        await Assert.That(samples).IsNotEmpty();
+        await Assert.That(samples.All(static sample => sample is >= -1.5f and <= 1.5f)).IsTrue();
+    }
+
+    [Test]
+    public async Task ExposesVendorCommentsAndStats()
+    {
+        using VorbisWaveReader reader = TestAudio.Open(TestAudio.Stereo);
+
+        await Assert.That(reader.Vendor).IsNotEmpty();
+        await Assert.That(reader.Comments.Any(static comment => comment.StartsWith("TITLE=", StringComparison.OrdinalIgnoreCase))).IsTrue();
+        await Assert.That(reader.StreamCount).IsEqualTo(1);
+        await Assert.That(reader.Stats.Length).IsEqualTo(1);
     }
 
     private static byte[] ReadToEnd(VorbisWaveReader reader)

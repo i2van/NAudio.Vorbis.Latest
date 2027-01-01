@@ -37,10 +37,15 @@ NVorbis $(NVorbisVersion)</PackageReleaseNotes>
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>naudio-icon.png</PackageIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <None Include="..\README.md">
+      <Pack>true</Pack>
+      <PackagePath />
+    </None>
+    <None Include="..\naudio-icon.png">
       <Pack>true</Pack>
       <PackagePath />
     </None>

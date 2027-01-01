@@ -63,24 +63,7 @@ public class VorbisWaveReader : WaveStream, ISampleProvider
     public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
 
     /// <inheritdoc />
-    /// <exception cref="ArgumentException">If the buffer is not empty but is too small to hold a sample for every channel.</exception>
-    public override int Read(Span<byte> buffer)
-    {
-        if (buffer.IsEmpty)
-        {
-            return 0;
-        }
-
-        Span<float> samples = MemoryMarshal.Cast<byte, float>(buffer);
-
-        // the decoder only reads whole frames, i.e. a sample for every channel
-        samples = samples[..(samples.Length - samples.Length % WaveFormat.Channels)];
-
-        // returning 0 would be taken for the end of the stream
-        if (samples.IsEmpty) throw new ArgumentException($"Buffer must be at least {WaveFormat.BlockAlign} bytes long.", nameof(buffer));
-
-        return Read(samples) * sizeof(float);
-    }
+    public override int Read(Span<byte> buffer) => Read(MemoryMarshal.Cast<byte, float>(buffer)) * sizeof(float);
 
     /// <summary>
     /// Reads decoded audio data from the current stream.

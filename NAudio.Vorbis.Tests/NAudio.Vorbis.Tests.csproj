@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <None Update="Assets\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="TestFiles\*.ogg" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

@@ -26,6 +26,8 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
     private WaveFormat? _waveFormat;
 
     private bool _hasEnded;
+    private bool _currentRemoved;
+    private bool _totalSamplesUnavailable;
 
     /// <summary>
     /// Creates a new instance of <see cref="VorbisSampleProvider"/>.
@@ -148,16 +150,19 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
     /// <summary>
     /// Reads decoded audio data from the current stream.
     /// </summary>
-    /// <param name="buffer">The buffer to write the data to. Its length must be a multiple of <see cref="WaveFormat.Channels"/>.</param>
+    /// <param name="buffer">The buffer to write the data to. If its length is not a multiple of <see cref="WaveFormat.Channels"/>, the trailing partial frame is not filled.</param>
     /// <returns>The number of values read to the <paramref name="buffer"/>.</returns>
     public int Read(Span<float> buffer)
     {
-        if (buffer.IsEmpty)
+        // the decoder requires whole frames, but callers are free to pass any length
+        int count = buffer.Length - buffer.Length % WaveFormat.Channels;
+        if (count == 0 || _streamDecoder is null || _currentRemoved)
         {
             return default;
         }
 
-        if (_streamDecoder?.IsEndOfStream == true)
+        long remaining = GetRemainingValues(_streamDecoder);
+        if (_streamDecoder.IsEndOfStream || remaining <= 0)
         {
             if (_hasEnded)
             {
@@ -168,17 +173,21 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
             EndOfStreamEventArgs eosea = new();
             EndOfStream?.Invoke(this, eosea);
             _hasEnded = true;
-            if (eosea.AdvanceToNextStream)
+            if (!eosea.AdvanceToNextStream || (GetNextDecoder(eosea.KeepStream) ?? true))
             {
-                bool? formatChanged = GetNextDecoder(eosea.KeepStream);
-                if (formatChanged ?? true)
-                {
-                    return default;
-                }
+                return default;
             }
+
+            remaining = GetRemainingValues(_streamDecoder);
         }
 
-        return _streamDecoder?.Read(buffer, 0, buffer.Length) ?? default;
+        // Never ask for more than is left: reading past the end makes NVorbis 0.10.5 loop forever (naudio/Vorbis#16, NVorbis#40).
+        count = (int)Math.Clamp(remaining, 0, count);
+
+        // NVorbis 1.0 marks this overload obsolete, but 0.10.5 has no other.
+#pragma warning disable CS0618
+        return _streamDecoder.Read(buffer, 0, count);
+#pragma warning restore CS0618
     }
 
     /// <summary>
@@ -193,11 +202,8 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
 
         if (_streamDecoder is null) return default;
 
-        // NVorbis trims the last packet by the position preceding the seek. If that is not 0, then reading after seeking near the end never returns.
-        _streamDecoder.SeekTo(0);
-
         // NVorbis throws when seeking to the very end, so stop at the last sample.
-        _streamDecoder.SeekTo(Math.Clamp(samplePosition, 0, Math.Max(0, _streamDecoder.TotalSamples - 1)));
+        SeekTo(_streamDecoder, Math.Clamp(samplePosition, 0, Math.Max(0, _streamDecoder.TotalSamples - 1)));
 
         return _streamDecoder.SamplePosition;
     }
@@ -273,6 +279,63 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
         _containerReader = null;
     }
 
+    private static void SeekTo(IStreamDecoder streamDecoder, long samplePosition)
+    {
+        long start = samplePosition;
+        for (long stepBack = 4096;; stepBack *= 2)
+        {
+            // NVorbis trims the last packet by the position preceding the seek. If that is not 0, then reading after seeking near the end never returns.
+            streamDecoder.SeekTo(0);
+
+            try
+            {
+                streamDecoder.SeekTo(start);
+                break;
+            }
+            catch (InvalidDataException) when (start > 0)
+            {
+                // NVorbis cannot seek into the last page of some files (NVorbis#39), so start earlier and decode up to the position.
+                start = Math.Max(0, samplePosition - stepBack);
+            }
+        }
+
+        if (start == samplePosition)
+        {
+            return;
+        }
+
+        float[] skipped = new float[4096 * streamDecoder.Channels];
+        while (streamDecoder.SamplePosition < samplePosition)
+        {
+            int count = (int)Math.Min(skipped.Length, (samplePosition - streamDecoder.SamplePosition) * streamDecoder.Channels);
+#pragma warning disable CS0618
+            if (streamDecoder.Read(skipped, 0, count) == 0)
+#pragma warning restore CS0618
+            {
+                break;
+            }
+        }
+    }
+
+    private long GetRemainingValues(IStreamDecoder streamDecoder)
+    {
+        // the total is only known when the container can seek
+        if (CanSeek && !_totalSamplesUnavailable)
+        {
+            try
+            {
+                return (streamDecoder.TotalSamples - streamDecoder.SamplePosition) * streamDecoder.Channels;
+            }
+            catch (NotSupportedException)
+            {
+                // created with allowSeek set for a source which cannot seek
+                _totalSamplesUnavailable = true;
+            }
+        }
+
+        return long.MaxValue;
+    }
+
     private bool ProcessNewStream(IPacketProvider packetProvider)
     {
         IStreamDecoder decoder;
@@ -304,7 +367,8 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
         }
         else
         {
-            node = _streamDecoders.Find(_streamDecoder);
+            // the current decoder does not always report its end, see GetRemainingValues
+            node = _streamDecoders.Find(_streamDecoder)?.Next;
             while (node is not null && node.Value.IsEndOfStream)
             {
                 node = node.Next;
@@ -316,6 +380,7 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
         {
             _streamDecoders.Remove(_streamDecoder);
             _streamDecoder.Dispose();
+            _currentRemoved = true;
         }
 
         // finally, if we still don't have a valid decoder, try to find a new stream in the container
@@ -332,6 +397,7 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
     {
         _streamDecoder = nextDecoder;
         _hasEnded = false;
+        _currentRemoved = false;
 
         int channels = _waveFormat?.Channels ?? default;
         int sampleRate = _waveFormat?.SampleRate ?? default;
