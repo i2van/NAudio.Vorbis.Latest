@@ -1,3 +1,6 @@
+using System.IO;
+using System.Threading.Tasks;
+
 namespace NAudio.Vorbis.Tests;
 
 /// <summary>

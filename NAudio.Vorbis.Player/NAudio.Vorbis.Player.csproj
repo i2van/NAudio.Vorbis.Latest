@@ -2,8 +2,6 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <IsPackable>false</IsPackable>
     <Version>1.0.0</Version>
     <Description>Plays Ogg Vorbis, WAV, AIFF and MP3 files</Description>
   </PropertyGroup>

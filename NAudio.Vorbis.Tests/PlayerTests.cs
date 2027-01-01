@@ -1,3 +1,6 @@
+using System;
+using System.Threading.Tasks;
+
 using NAudio.Vorbis.Player;
 
 namespace NAudio.Vorbis.Tests;

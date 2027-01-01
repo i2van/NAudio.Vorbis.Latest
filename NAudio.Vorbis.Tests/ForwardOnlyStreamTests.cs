@@ -1,3 +1,6 @@
+using System;
+using System.Threading.Tasks;
+
 namespace NAudio.Vorbis.Tests;
 
 public class ForwardOnlyStreamTests

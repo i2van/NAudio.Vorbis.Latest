@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+
 namespace NAudio.Vorbis.Tests;
 
 internal static class Assets
