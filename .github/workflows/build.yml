@@ -13,7 +13,13 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # MP3 is decoded by Media Foundation, so its test runs on Windows only.
+        os: [ubuntu-latest, windows-latest]
+
+    runs-on: ${{matrix.os}}
 
     steps:
 
@@ -32,6 +38,10 @@ jobs:
           9.0.x
           10.0.x
 
+    - name: Setup Media Foundation
+      if: runner.os == 'Windows'
+      run: Install-WindowsFeature Server-Media-Foundation
+
     # Build
 
     - name: Build ${{env.NAME}} ${{env.CONFIG}}
@@ -45,6 +55,7 @@ jobs:
     # Upload artifacts
 
     - name: Publish ${{env.NAME}} ${{env.CONFIG}}
+      if: matrix.os == 'ubuntu-latest'
       uses: actions/upload-artifact@v7.0.2
       with:
         name: ${{env.NUGET}}${{env.BIN_POSTFIX}}
