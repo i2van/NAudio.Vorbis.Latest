@@ -28,11 +28,19 @@ jobs:
       uses: actions/setup-dotnet@v6.1.0
       with:
         global-json-file: global.json
+        dotnet-version: |
+          9.0.x
+          10.0.x
 
     # Build
 
     - name: Build ${{env.NAME}} ${{env.CONFIG}}
       run: dotnet build --configuration ${{env.CONFIG}}
+
+    # Test
+
+    - name: Test ${{env.NAME}} ${{env.CONFIG}}
+      run: dotnet test --configuration ${{env.CONFIG}} --no-build
 
     # Upload artifacts
 

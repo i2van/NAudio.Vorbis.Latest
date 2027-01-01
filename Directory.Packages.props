@@ -1,0 +1,18 @@
+﻿<Project>
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    <NAudioVersion>3.4.0</NAudioVersion>
+    <NVorbisVersion>0.10.5</NVorbisVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="NAudio" Version="$(NAudioVersion)" />
+    <PackageVersion Include="NAudio.Core" Version="$(NAudioVersion)" />
+    <PackageVersion Include="NVorbis" Version="$(NVorbisVersion)" />
+    <PackageVersion Include="System.CommandLine" Version="3.0.1" />
+    <PackageVersion Include="TUnit" Version="1.96.0" />
+  </ItemGroup>
+
+</Project>

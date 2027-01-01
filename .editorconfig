@@ -2,3 +2,14 @@
 dotnet_diagnostic.IDE0130.severity = none
 dotnet_diagnostic.IDE0290.severity = none
 dotnet_diagnostic.S2365.severity = none
+
+# Use source generators: [GeneratedRegex], [LibraryImport] and [GeneratedComInterface].
+dotnet_diagnostic.SYSLIB1045.severity = error
+dotnet_diagnostic.SYSLIB1054.severity = error
+dotnet_diagnostic.SYSLIB1096.severity = error
+
+# Annotate reflection: [DynamicallyAccessedMembers], [UnsafeAccessor].
+dotnet_diagnostic.IL2026.severity = error
+dotnet_diagnostic.IL2070.severity = error
+dotnet_diagnostic.IL2072.severity = error
+dotnet_diagnostic.IL2075.severity = error

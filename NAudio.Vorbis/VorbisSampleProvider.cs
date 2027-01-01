@@ -23,6 +23,8 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
     private IContainerReader? _containerReader;
     private IStreamDecoder? _streamDecoder;
 
+    private WaveFormat? _waveFormat;
+
     private bool _hasEnded;
 
     /// <summary>
@@ -77,7 +79,7 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
     /// <summary>
     /// Gets the <see cref="WaveFormat"/> of the current stream.
     /// </summary>
-    public WaveFormat? WaveFormat { get; private set; }
+    public WaveFormat WaveFormat => _waveFormat.GetValueOrThrowIfNull();
 
     /// <summary>
     /// Gets the position of the current stream in samples.
@@ -141,8 +143,20 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
     /// <param name="offset">The offset into <paramref name="buffer"/> to start writing data.</param>
     /// <param name="count">The number of values to write. This must be a multiple of <see cref="WaveFormat.Channels"/>.</param>
     /// <returns>The number of values read to the <paramref name="buffer"/>.</returns>
-    public int Read(float[] buffer, int offset, int count)
+    public int Read(float[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+    /// <summary>
+    /// Reads decoded audio data from the current stream.
+    /// </summary>
+    /// <param name="buffer">The buffer to write the data to. Its length must be a multiple of <see cref="WaveFormat.Channels"/>.</param>
+    /// <returns>The number of values read to the <paramref name="buffer"/>.</returns>
+    public int Read(Span<float> buffer)
     {
+        if (buffer.IsEmpty)
+        {
+            return default;
+        }
+
         if (_streamDecoder?.IsEndOfStream == true)
         {
             if (_hasEnded)
@@ -164,7 +178,7 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
             }
         }
 
-        return _streamDecoder?.Read(buffer, offset, count) ?? default;
+        return _streamDecoder?.Read(buffer, 0, buffer.Length) ?? default;
     }
 
     /// <summary>
@@ -177,9 +191,15 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
         if (!CanSeek) throw new InvalidOperationException("Cannot seek underlying stream!");
         if (samplePosition < 0 || samplePosition > _streamDecoder?.TotalSamples) throw new ArgumentOutOfRangeException(nameof(samplePosition));
 
-        _streamDecoder?.SeekTo(samplePosition);
+        if (_streamDecoder is null) return default;
 
-        return _streamDecoder?.SamplePosition ?? default;
+        // NVorbis trims the last packet by the position preceding the seek. If that is not 0, then reading after seeking near the end never returns.
+        _streamDecoder.SeekTo(0);
+
+        // NVorbis throws when seeking to the very end, so stop at the last sample.
+        _streamDecoder.SeekTo(Math.Clamp(samplePosition, 0, Math.Max(0, _streamDecoder.TotalSamples - 1)));
+
+        return _streamDecoder.SamplePosition;
     }
 
     /// <summary>
@@ -313,11 +333,11 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
         _streamDecoder = nextDecoder;
         _hasEnded = false;
 
-        int channels = WaveFormat?.Channels ?? default;
-        int sampleRate = WaveFormat?.SampleRate ?? default;
-        WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(_streamDecoder.SampleRate, _streamDecoder.Channels);
+        int channels = _waveFormat?.Channels ?? default;
+        int sampleRate = _waveFormat?.SampleRate ?? default;
+        _waveFormat = WaveFormat.CreateIeeeFloatWaveFormat(_streamDecoder.SampleRate, _streamDecoder.Channels);
 
-        if (channels != WaveFormat.Channels || sampleRate != WaveFormat.SampleRate)
+        if (channels != _waveFormat.Channels || sampleRate != _waveFormat.SampleRate)
         {
             WaveFormatChange?.Invoke(this, EventArgs.Empty);
 

@@ -1,10 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>netstandard2.0</TargetFrameworks>
     <Deterministic>true</Deterministic>
-    <LangVersion>latest</LangVersion>
-    <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
   </PropertyGroup>
@@ -19,12 +16,13 @@
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
-  <ItemGroup>
-    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="11.0.101" PrivateAssets="All"/>
-  </ItemGroup>
-
   <PropertyGroup>
     <Product>NAudio Vorbis</Product>
+    <!-- NAudioVersion is set in Directory.Packages.props. -->
+    <Version>$(NAudioVersion)</Version>
+    <PackageReleaseNotes>Breaking: requires .NET 9 or later and NAudio 3
+NAudio.Core $(NAudioVersion)
+NVorbis $(NVorbisVersion)</PackageReleaseNotes>
     <PackageId>NAudio.Vorbis.Latest</PackageId>
     <Title>$(Product)</Title>
     <Authors>Andrew Ward, Ivan Ivon</Authors>
@@ -49,10 +47,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="NAudio.Core" Version="2.4.0" />
-    <PackageReference Include="NVorbis" Version="0.10.5" />
-    <!-- NVorbis 0.10.5 binary references System.Memory assembly 4.0.2.0, which requires NuGet >= 4.6.0 -->
-    <PackageReference Include="System.Memory" Version="4.6.3" />
+    <PackageReference Include="NAudio.Core" />
+    <PackageReference Include="NVorbis" />
   </ItemGroup>
 
 </Project>

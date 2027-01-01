@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="TUnit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NAudio.Vorbis\NAudio.Vorbis.csproj" />
+    <ProjectReference Include="..\NAudio.Vorbis.Player\NAudio.Vorbis.Player.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Assets\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

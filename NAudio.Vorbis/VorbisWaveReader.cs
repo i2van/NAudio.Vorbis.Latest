@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 
 using NAudio.Wave;
 using NVorbis.Contracts;
@@ -59,35 +60,41 @@ public class VorbisWaveReader : WaveStream, ISampleProvider
     }
 
     /// <inheritdoc />
-    public override int Read(byte[] buffer, int offset, int count)
-    {
-        // adjust count so it is in floats instead of bytes
-        count /= sizeof(float);
-
-        // make sure we don't have an odd count
-        count -= count % (_sampleProvider?.WaveFormat?.Channels).GetValueOrThrowIfNull();
-
-        if (count <= 0)
-        {
-            count = 1;
-        }
-
-        float[] cb = new float[count];
-
-        // let Read(float[], int, int) do the actual reading; adjust count back to bytes
-        int cnt = Read(cb, 0, count) * sizeof(float);
-
-        // move the data back to the request buffer
-        Buffer.BlockCopy(cb, 0, buffer, offset, cnt);
-
-        // done!
-        return cnt;
-    }
+    public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
 
     /// <inheritdoc />
-    public int Read(float[] buffer, int offset, int count)
+    /// <exception cref="ArgumentException">If the buffer is not empty but is too small to hold a sample for every channel.</exception>
+    public override int Read(Span<byte> buffer)
     {
-        return (_sampleProvider?.Read(buffer, offset, count)).GetValueOrThrowIfNull();
+        if (buffer.IsEmpty)
+        {
+            return 0;
+        }
+
+        Span<float> samples = MemoryMarshal.Cast<byte, float>(buffer);
+
+        // the decoder only reads whole frames, i.e. a sample for every channel
+        samples = samples[..(samples.Length - samples.Length % WaveFormat.Channels)];
+
+        // returning 0 would be taken for the end of the stream
+        if (samples.IsEmpty) throw new ArgumentException($"Buffer must be at least {WaveFormat.BlockAlign} bytes long.", nameof(buffer));
+
+        return Read(samples) * sizeof(float);
+    }
+
+    /// <summary>
+    /// Reads decoded audio data from the current stream.
+    /// </summary>
+    /// <param name="buffer">The buffer to write the data to.</param>
+    /// <param name="offset">The offset into <paramref name="buffer"/> to start writing data.</param>
+    /// <param name="count">The number of values to write. This must be a multiple of <see cref="WaveFormat.Channels"/>.</param>
+    /// <returns>The number of values read to the <paramref name="buffer"/>.</returns>
+    public int Read(float[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+    /// <inheritdoc />
+    public int Read(Span<float> buffer)
+    {
+        return (_sampleProvider?.Read(buffer)).GetValueOrThrowIfNull();
     }
 
     /// <summary>
