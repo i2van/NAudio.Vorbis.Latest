@@ -14,7 +14,7 @@ using IPacketProvider = NVorbis.Contracts.IPacketProvider;
 namespace NAudio.Vorbis;
 
 /// <summary>
-/// Implements <see cref="ISampleProvider"/> for NVorbis.
+/// An <see cref="ISampleProvider"/> that decodes Ogg Vorbis streams, and can switch between the streams of a chained file.
 /// </summary>
 public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
 {
@@ -30,10 +30,11 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
     private bool _totalSamplesUnavailable;
 
     /// <summary>
-    /// Creates a new instance of <see cref="VorbisSampleProvider"/>.
+    /// Creates a new instance of <see cref="VorbisSampleProvider"/> reading from the stream specified.
     /// </summary>
-    /// <param name="sourceStream">The stream to read data from.</param>
-    /// <param name="closeOnDispose">Close stream on dispose.</param>
+    /// <param name="sourceStream">The stream to read Ogg Vorbis data from.</param>
+    /// <param name="closeOnDispose"><see langword="true"/> to close <paramref name="sourceStream"/> when this instance is disposed.</param>
+    /// <exception cref="ArgumentException">The stream is not an Ogg container with a Vorbis stream.</exception>
     public VorbisSampleProvider(Stream sourceStream, bool closeOnDispose = false)
     {
         _containerReader = new ContainerReader(sourceStream, closeOnDispose)
@@ -50,22 +51,21 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
     }
 
     /// <summary>
-    /// Creates a new instance of <see cref="VorbisSampleProvider"/> from the packet provider.
+    /// Creates a new instance of <see cref="VorbisSampleProvider"/> that decodes the packets of the <see cref="IPacketProvider"/> specified.
     /// </summary>
-    /// <param name="packetProvider">The packet provider.</param>
+    /// <param name="packetProvider">The packet provider to read from.</param>
     public VorbisSampleProvider(IPacketProvider packetProvider)
         : this(new StreamDecoder(packetProvider), packetProvider.CanSeek)
     {
     }
 
     /// <summary>
-    /// Creates a new instance of <see cref="VorbisSampleProvider"/> from the decoder stream.
+    /// Creates a new instance of <see cref="VorbisSampleProvider"/> that reads from a single decoder stream.
     /// </summary>
-    /// <param name="streamDecoder">The decoder stream.</param>
+    /// <param name="streamDecoder">The decoder to read from.</param>
     /// <param name="allowSeek">Sets whether to allow seek operations to be attempted on this stream.
-    /// Note that if set to <see langword="true"/> when the underlying stream does not support it
-    /// will still generate an exception from the decoder when attempting a seek operations.
-    /// </param>
+    /// Note that setting this to <see langword="true"/> when the underlying stream does not support it
+    /// will still generate an exception from the decoder when attempting seek operations.</param>
     public VorbisSampleProvider(IStreamDecoder streamDecoder, bool allowSeek)
     {
         _streamDecoders.AddLast(streamDecoder);
@@ -74,52 +74,54 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
     }
 
     /// <summary>
-    /// Gets the number of streams.
+    /// Gets the number of streams currently known by this instance.
     /// </summary>
     public int StreamCount => _streamDecoders.Count;
 
     /// <summary>
-    /// Gets the <see cref="WaveFormat"/> of the current stream.
+    /// Gets the <see cref="WaveFormat"/> of the current stream, always 32 bit IEEE float.
     /// </summary>
     public WaveFormat WaveFormat => _waveFormat.GetValueOrThrowIfNull();
 
     /// <summary>
-    /// Gets the position of the current stream in samples.
+    /// Gets the position of the current stream, in samples per channel.
     /// </summary>
     public long SamplePosition => (_streamDecoder?.SamplePosition).GetValueOrThrowIfNull();
 
     /// <summary>
-    /// Gets whether the current stream is seekable.
+    /// Gets whether the current stream can seek.
     /// </summary>
     public bool CanSeek { get; }
 
     /// <summary>
-    /// Gets the length of the current stream in samples.
+    /// Gets the length of the current stream, in samples per channel.
     /// </summary>
+    /// <remarks>This is the length the Vorbis stream states, which for some files does not match the number of samples that actually decode.
+    /// It is not available when the source cannot seek.</remarks>
     public long Length => (_streamDecoder?.TotalSamples).GetValueOrThrowIfNull();
 
     /// <summary>
-    /// Gets the stream stats for the current stream.
+    /// Gets the <see cref="IStreamStats"/> instance for the current stream.
     /// </summary>
     public IStreamStats Stats => (_streamDecoder?.Stats).GetValueOrThrowIfNull();
 
     /// <summary>
-    /// Gets the tag data for the current stream.
+    /// Gets the <see cref="ITagData"/> instance for the current stream.
     /// </summary>
     public ITagData Tags => (_streamDecoder?.Tags).GetValueOrThrowIfNull();
 
     /// <summary>
-    /// Gets the encoder upper bitrate of the current selected Vorbis stream.
+    /// Gets the encoder's upper bitrate of the current stream.
     /// </summary>
     public int UpperBitrate => (_streamDecoder?.UpperBitrate).GetValueOrThrowIfNull();
 
     /// <summary>
-    /// Gets the encoder nominal bitrate of the current selected Vorbis stream.
+    /// Gets the encoder's nominal bitrate of the current stream.
     /// </summary>
     public int NominalBitrate => (_streamDecoder?.NominalBitrate).GetValueOrThrowIfNull();
 
     /// <summary>
-    /// Gets the encoder lower bitrate of the current selected Vorbis stream.
+    /// Gets the encoder's lower bitrate of the current stream.
     /// </summary>
     public int LowerBitrate => (_streamDecoder?.LowerBitrate).GetValueOrThrowIfNull();
 
@@ -129,12 +131,12 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
     public event EventHandler<EndOfStreamEventArgs>? EndOfStream;
 
     /// <summary>
-    /// Raised when a new stream is selected that has a different <see cref="WaveFormat"/> than the previous one.
+    /// Raised when a new stream is selected that has a different <see cref="WaveFormat"/> than the previous stream.
     /// </summary>
     public event EventHandler? WaveFormatChange;
 
     /// <summary>
-    /// Raised when a new stream is selected.
+    /// Raised when a new stream is selected that has the same <see cref="WaveFormat"/> as the previous stream.
     /// </summary>
     public event EventHandler? StreamChange;
 
@@ -143,15 +145,15 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
     /// </summary>
     /// <param name="buffer">The buffer to write the data to.</param>
     /// <param name="offset">The offset into <paramref name="buffer"/> to start writing data.</param>
-    /// <param name="count">The number of values to write. This must be a multiple of <see cref="WaveFormat.Channels"/>.</param>
-    /// <returns>The number of values read to the <paramref name="buffer"/>.</returns>
+    /// <param name="count">The number of values to write. If it is not a multiple of <see cref="WaveFormat.Channels"/>, the trailing partial sample frame is not filled.</param>
+    /// <returns>The number of values written to <paramref name="buffer"/>, or 0 at the end of the stream or when the next stream has a different <see cref="WaveFormat"/>.</returns>
     public int Read(float[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
 
     /// <summary>
     /// Reads decoded audio data from the current stream.
     /// </summary>
-    /// <param name="buffer">The buffer to write the data to. If its length is not a multiple of <see cref="WaveFormat.Channels"/>, the trailing partial frame is not filled.</param>
-    /// <returns>The number of values read to the <paramref name="buffer"/>.</returns>
+    /// <param name="buffer">The buffer to write the data to. If its length is not a multiple of <see cref="WaveFormat.Channels"/>, the trailing partial sample frame is not filled.</param>
+    /// <returns>The number of values written to <paramref name="buffer"/>, or 0 at the end of the stream or when the next stream has a different <see cref="WaveFormat"/>.</returns>
     public int Read(Span<float> buffer)
     {
         // the decoder requires whole frames, but callers are free to pass any length
@@ -193,8 +195,11 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
     /// <summary>
     /// Seeks the current stream to the sample position specified.
     /// </summary>
-    /// <param name="samplePosition">The sample position to seek to.</param>
+    /// <param name="samplePosition">The position to seek to, in samples per channel.</param>
     /// <returns>The sample position sought to.</returns>
+    /// <remarks>Seeking is not sample-accurate: the audio can resume a few hundred samples away from the position returned.</remarks>
+    /// <exception cref="InvalidOperationException">The stream does not support seeking.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative or beyond <see cref="Length"/>.</exception>
     public long Seek(long samplePosition)
     {
         if (!CanSeek) throw new InvalidOperationException("Cannot seek underlying stream!");
@@ -211,19 +216,24 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
     /// <summary>
     /// Removes the stream at the index specified from the internal list and cleans up its resources.
     /// </summary>
-    /// <param name="index">The stream index to remove.</param>
+    /// <param name="index">The index of the stream to remove.</param>
+    /// <exception cref="InvalidOperationException">This instance was not created from a <see cref="Stream"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">There is no stream with this index.</exception>
     public void RemoveStream(int index) => FindStreamNode(index, ForgetStreamAction);
 
     /// <summary>
-    /// Switches to the stream with index specified.
+    /// Switches to the stream at the index specified.
     /// </summary>
-    /// <param name="index">The stream index to switch to.</param>
-    /// <returns><see langword="true"/> if the newly selected decoder has a different sample rate or number of channels than the previous one, otherwise <see langword="false"/>.</returns>
+    /// <param name="index">The index of the stream to switch to.</param>
+    /// <returns><see langword="true"/> if the newly selected stream has a different sample rate or number of channels than the previous one, otherwise <see langword="false"/>.</returns>
+    /// <exception cref="InvalidOperationException">This instance was not created from a <see cref="Stream"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">There is no stream with this index.</exception>
     public bool SwitchStreams(int index) => FindStreamNode(index, SwitchStreamsAction);
 
     /// <summary>
     /// Finds all available streams in the container.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The container does not support seeking.</exception>
     public void FindAllStreams()
     {
         if (!CanSeek)
@@ -241,7 +251,7 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
     /// <summary>
     /// Finds the next available stream in the container.
     /// </summary>
-    /// <returns><see langword="true"/> if next available Vorbis stream was found, otherwise <see langword="false"/>.</returns>
+    /// <returns><see langword="true"/> if another Vorbis stream was found, otherwise <see langword="false"/>. Always <see langword="false"/> when the container does not support seeking.</returns>
     public bool FindNextStream()
     {
         if (_containerReader?.CanSeek ?? false)
@@ -258,7 +268,9 @@ public sealed class VorbisSampleProvider : ISampleProvider, IDisposable
         return false;
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Cleans up resources used by this instance.
+    /// </summary>
     public void Dispose()
     {
         bool foundCurrent = false;

@@ -16,12 +16,12 @@ public class EndOfStreamEventArgs : EventArgs
     }
 
     /// <summary>
-    /// Gets or sets whether to auto-advance to the next stream.
+    /// Gets or sets whether to advance to the next stream. The default is <see langword="false"/>.
     /// </summary>
     public bool AdvanceToNextStream { get; set; }
 
     /// <summary>
-    /// Gets or sets whether to remember the stream ended or dispose and remove it from the list.
+    /// Gets or sets whether to keep the ended stream when advancing, or to dispose it and remove it from the list. The default is <see langword="true"/>.
     /// </summary>
     public bool KeepStream { get; set; } = true;
 }
