@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <Deterministic>true</Deterministic>
+    <!-- Marks the library as safe to trim, and reports reflection which is not. -->
+    <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
   </PropertyGroup>
