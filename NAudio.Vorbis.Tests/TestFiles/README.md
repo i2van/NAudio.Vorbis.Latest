@@ -5,10 +5,10 @@ from any existing recording, so they carry no third-party rights and can be
 regenerated at will. `tools/generate-test-files.sh` produces them; see that script
 for the exact parameters.
 
-| File | Contents |
-| --- | --- |
-| `sine-stereo.ogg` | 1.5s, 44.1kHz stereo, 440Hz left / 660Hz right, quality 3, tagged |
-| `sine-mono.ogg` | 0.75s, 22.05kHz mono, 523.25Hz, quality 1, tagged |
+| File                | Contents                                                                                                                                                                              |
+|---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `sine-stereo.ogg`   | 1.5s, 44.1kHz stereo, 440Hz left / 660Hz right, quality 3, tagged                                                                                                                     |
+| `sine-mono.ogg`     | 0.75s, 22.05kHz mono, 523.25Hz, quality 1, tagged                                                                                                                                     |
 | `short-granule.ogg` | `sine-stereo.ogg` with the final page's granule position lowered by 2000 samples (and the page CRC recomputed), so the stream's stated length understates what it actually decodes to |
 
 `short-granule.ogg` reproduces issue #16. A granule position that understates
