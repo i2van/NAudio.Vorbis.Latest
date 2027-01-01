@@ -1,7 +1,5 @@
 using NAudio.Vorbis.Player;
 
-using TUnit.Core.Enums;
-
 namespace NAudio.Vorbis.Tests;
 
 public class PlayerTests
@@ -35,10 +33,11 @@ public class PlayerTests
     [Arguments("stereo.aiff")]
     public async Task DecodesSupportedFile(string name) => await AssertDecodes(name);
 
+#if WINDOWS
     // Decoded by Media Foundation
     [Test]
-    [RunOn(OS.Windows)]
     public async Task DecodesMp3() => await AssertDecodes("stereo.mp3");
+#endif
 
     [Test]
     public async Task RejectsUnsupportedFileType() =>
